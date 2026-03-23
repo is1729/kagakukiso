@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>化学基礎 一問一答</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --primary: #4CAF50; --secondary: #2196F3; --bg: #f5f7fa; --text: #333; --card: #fff; --danger: #f44336; --warning: #ff9800; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Helvetica Neue', Arial, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 15px; }
+        
+        .screen { display: none; max-width: 500px; margin: 0 auto; padding-bottom: 40px; }
+        .screen.active { display: block; }
+        
+        h1 { text-align: center; margin-bottom: 20px; color: var(--primary); font-size: 24px; }
+        .card { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        
+        .ticket-box { text-align: center; background: #fff8e1; border: 2px dashed var(--warning); padding: 15px; border-radius: 10px; margin-bottom: 20px;}
+        .ticket-count { font-size: 28px; font-weight: bold; color: var(--warning); margin: 5px 0;}
+        
+        .unit-item { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 15px; margin-bottom: 15px; }
+        .unit-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: bold; }
+        .progress-text { font-size: 14px; color: #666; }
+        .unit-actions { display: flex; gap: 10px; }
+        
+        button { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; transition: 0.2s;}
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-secondary { background: var(--secondary); color: white; }
+        .btn-test { background: #E91E63; color: white; }
+        .btn-ticket { background: var(--warning); color: white; width: 100%; padding: 15px; }
+        
+        .btn-option { background: #f0f0f0; color: var(--text); text-align: left; width: 100%; margin-bottom: 10px; padding: 15px;}
+        .btn-option.correct { background: var(--primary); color: white; }
+        .btn-option.wrong { background: var(--danger); color: white; }
+        
+        .status-bar { display: flex; justify-content: space-between; font-size: 14px; color: #666; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        
+        #explanation-area { display: none; margin-top: 15px; padding-top: 15px; border-top: 1px solid #eee; }
+        .judge-text { font-size: 20px; font-weight: bold; margin-bottom: 10px; text-align: center; }
+        .explanation-text { font-size: 14px; line-height: 1.6; color: #444; }
+        
+        .result-box { text-align: center; padding: 20px 0; }
+        .score-text { font-size: 32px; font-weight: bold; margin: 15px 0; }
+    </style>
+</head>
+<body>
+
+    <div id="home-screen" class="screen active">
+        <h1>化学基礎 一問一答</h1>
+        
+        <div class="ticket-box">
+            <div>ご褒美チケット</div>
+            <div class="ticket-count"><span id="ticket-display">0</span> 枚</div>
+            <button class="btn-ticket" onclick="useTicket()">チケットを使用する</button>
+        </div>
+
+        <div id="unit-list-area"></div>
+    </div>
+
+    <div id="quiz-screen" class="screen">
+        <div class="card">
+            <div class="status-bar">
+                <span id="quiz-mode-label">学習モード</span>
+                <span id="quiz-progress-label"></span>
+            </div>
+            <h3 id="question-text" style="margin-bottom: 20px; line-height: 1.5; font-size: 16px;"></h3>
+            <div id="options-area"></div>
+            
+            <div id="explanation-area">
+                <div id="judge-result" class="judge-text"></div>
+                <p id="explanation-text" class="explanation-text"></p>
+                <button id="next-btn" class="btn-secondary" style="margin-top: 20px; width: 100%;" onclick="nextQuestion()">次へ</button>
+            </div>
+        </div>
+        <button style="background: transparent; color: #888; border: 1px solid #ccc; width: 100%;" onclick="goHome()">途中でやめてホームに戻る</button>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <div class="card result-box">
+            <h2>確認テスト結果</h2>
+            <div id="result-score" class="score-text"></div>
+            <p id="result-message" style="margin-bottom: 20px; line-height: 1.5;"></p>
+            <button class="btn-primary" style="width: 100%; margin-bottom: 10px;" onclick="goHome()">ホームに戻る</button>
+        </div>
+    </div>
+
+<script>
+    const units = [
+        { id: "unit1", name: "第1章 物質の構成" },
+        { id: "unit2", name: "第2章 化学結合" },
+        { id: "unit3", name: "第3章 物質の量と反応式" },
+        { id: "unit4", name: "第4章 酸と塩基" },
+        { id: "unit5", name: "第5章 酸化還元" }
+    ];
+
+    // 大増量した問題データ（各単元12問程度、計60問）
+    const questions = [
+        // --- Unit 1 ---
+        { id: "1_1", unit_id: "unit1", question: "次のうち「混合物」はどれか。", options: ["水", "酸素", "空気", "塩化ナトリウム"], correctIndex: 2, explanation: "空気は窒素や酸素など複数の気体が混ざった混合物です。" },
+        { id: "1_2", unit_id: "unit1", question: "液体を加熱して沸騰させ、出た気体を冷やして液体に戻す分離操作は？", options: ["ろ過", "蒸留", "抽出", "昇華"], correctIndex: 1, explanation: "沸点の違いを利用して分ける「蒸留」です。" },
+        { id: "1_3", unit_id: "unit1", question: "砂が混ざった水から、砂を取り除く分離操作は？", options: ["ろ過", "蒸留", "再結晶", "抽出"], correctIndex: 0, explanation: "ろ紙を使って、粒の大きい固体を分けるのが「ろ過」です。" },
+        { id: "1_4", unit_id: "unit1", question: "特定の溶媒に溶けやすい性質を利用して物質を分離する操作は？", options: ["ろ過", "蒸留", "再結晶", "抽出"], correctIndex: 3, explanation: "お茶の葉からお湯に成分が溶け出すのも「抽出」の一種です。" },
+        { id: "1_5", unit_id: "unit1", question: "固体から直接気体になる変化を何というか。", options: ["融解", "蒸発", "昇華", "凝縮"], correctIndex: 2, explanation: "ドライアイスなどのように、液体を飛ばして気体になるのが「昇華」です。" },
+        { id: "1_6", unit_id: "unit1", question: "原子核の中にある、プラスの電気を持った粒子は？", options: ["電子", "陽子", "中性子", "分子"], correctIndex: 1, explanation: "プラスが「陽子」、マイナスが「電子」です。" },
+        { id: "1_7", unit_id: "unit1", question: "原子番号は何の数と同じか。", options: ["中性子の数", "質量の数", "陽子の数", "イオンの数"], correctIndex: 2, explanation: "「原子番号＝陽子の数＝（中性の時の）電子の数」は絶対ルールです！" },
+        { id: "1_8", unit_id: "unit1", question: "陽子の数は同じだが、中性子の数が異なる原子同士を何というか。", options: ["同素体", "同位体", "異性体", "単体"], correctIndex: 1, explanation: "周期表で「同」じ「位」置にあるので同位体（アイソトープ）です。" },
+        { id: "1_9", unit_id: "unit1", question: "「スコップ（S, C, O, P）」で覚える、同じ元素からなるが性質が違う単体同士は？", options: ["同位体", "同素体", "化合物", "混合物"], correctIndex: 1, explanation: "ダイヤモンドと黒鉛（ともにC）のような関係を「同素体」と言います。" },
+        { id: "1_10", unit_id: "unit1", question: "リチウム（Li）の炎色反応は何色か。", options: ["黄色", "赤色", "緑色", "紫色"], correctIndex: 1, explanation: "「リアカー（Li・赤）なき（Na・黄）K村（K・紫）…」で覚えましょう！" },
+        { id: "1_11", unit_id: "unit1", question: "ナトリウム（Na）の炎色反応は何色か。", options: ["黄色", "赤色", "緑色", "紫色"], correctIndex: 0, explanation: "「なき（Na・黄）」です。トンネルのオレンジ色のランプもこれです。" },
+        { id: "1_12", unit_id: "unit1", question: "周期表の18族の、非常に安定した元素グループは？", options: ["アルカリ金属", "ハロゲン", "希ガス", "遷移元素"], correctIndex: 2, explanation: "ヘリウムやネオンなどの「希ガス」です。安定していて他のものと反応しません。" },
+        // --- Unit 2 ---
+        { id: "2_1", unit_id: "unit2", question: "陽イオンと陰イオンが静電気の力で引き合ってできる結合は？", options: ["共有結合", "金属結合", "イオン結合", "水素結合"], correctIndex: 2, explanation: "プラスとマイナスがくっつくのがイオン結合です。塩化ナトリウムなどが代表です。" },
+        { id: "2_2", unit_id: "unit2", question: "非金属の原子同士が電子を出し合って共有する結合は？", options: ["共有結合", "金属結合", "イオン結合", "水素結合"], correctIndex: 0, explanation: "電子を「共有」するから共有結合です。水（H2O）などはこれです。" },
+        { id: "2_3", unit_id: "unit2", question: "自由電子によって金属原子同士が結びつく結合は？", options: ["共有結合", "金属結合", "イオン結合", "水素結合"], correctIndex: 1, explanation: "この自由電子のおかげで、電気を通したり熱を伝えたりします。" },
+        { id: "2_4", unit_id: "unit2", question: "共有結合において、原子が電子を自分の方へ引き寄せる強さは？", options: ["イオン化エネルギー", "電子親和力", "電気陰性度", "結合エネルギー"], correctIndex: 2, explanation: "電子を引っ張る力＝電気陰性度です。フッ素（F）が一番力持ちです。" },
+        { id: "2_5", unit_id: "unit2", question: "水分子（H2O）の立体的な形は？", options: ["直線形", "折れ線形", "正四面体形", "三角錐形"], correctIndex: 1, explanation: "酸素を中心に２つの水素が「くの字」にくっついた折れ線形です。" },
+        { id: "2_6", unit_id: "unit2", question: "アンモニア（NH3）の立体的な形は？", options: ["直線形", "折れ線形", "正四面体形", "三角錐形"], correctIndex: 3, explanation: "窒素（N）を頂点とした立体的な「三角錐形」です。" },
+        { id: "2_7", unit_id: "unit2", question: "メタン（CH4）の立体的な形は？", options: ["直線形", "折れ線形", "正四面体形", "三角錐形"], correctIndex: 2, explanation: "炭素（C）を中心に、4つの水素がバランスよく配置された正四面体形です。" },
+        { id: "2_8", unit_id: "unit2", question: "二酸化炭素（CO2）の立体的な形は？", options: ["直線形", "折れ線形", "正四面体形", "三角錐形"], correctIndex: 0, explanation: "炭素（C）の左右に酸素（O）がまっすぐくっついた直線形です。" },
+        { id: "2_9", unit_id: "unit2", question: "ダイヤモンドはどの結合でできた結晶か？", options: ["イオン結合", "金属結合", "共有結合", "分子間力"], correctIndex: 2, explanation: "すべてが強い共有結合でつながっているため、非常に硬いのが特徴です。" },
+        { id: "2_10", unit_id: "unit2", question: "結合に極性（プラスマイナスの偏り）があり、分子全体でも極性を持つ分子は？", options: ["無極性分子", "極性分子", "高分子", "単原子分子"], correctIndex: 1, explanation: "水分子などは極性分子です。プラスとマイナスがあるので、電子レンジで温まります。" },
+        // --- Unit 3 ---
+        { id: "3_1", unit_id: "unit3", question: "1 molはおよそ何個の集まりか？（アボガドロ定数）", options: ["6.0×10^22", "6.0×10^23", "22.4", "1.0×10^14"], correctIndex: 1, explanation: "1ダースが12個であるように、1 molは6.0×10^23個のセットのことです。" },
+        { id: "3_2", unit_id: "unit3", question: "標準状態で、1 molの気体の体積は何 L か。", options: ["11.2 L", "22.4 L", "44.8 L", "5.6 L"], correctIndex: 1, explanation: "気体の種類に関係なく、1 mol集まれば体積は22.4 Lになります。" },
+        { id: "3_3", unit_id: "unit3", question: "水（H2O）の分子量はいくつか。（H=1.0, O=16）", options: ["17", "18", "19", "20"], correctIndex: 1, explanation: "1.0×2 + 16 = 18。つまり水1 molを集めると18 gになります。" },
+        { id: "3_4", unit_id: "unit3", question: "二酸化炭素（CO2）の分子量はいくつか。（C=12, O=16）", options: ["28", "32", "44", "56"], correctIndex: 2, explanation: "12 + 16×2 = 44。二酸化炭素は空気より重い気体です。" },
+        { id: "3_5", unit_id: "unit3", question: "溶液 1 L に溶けている溶質の量を mol で表した濃度は？", options: ["質量パーセント濃度", "モル濃度", "質量モル濃度", "体積パーセント濃度"], correctIndex: 1, explanation: "単位は [mol/L] です。化学の実験で一番よく使われます。" },
+        { id: "3_6", unit_id: "unit3", question: "化学反応式の左辺にある物質（反応する前の物質）を何というか。", options: ["生成物", "反応物", "触媒", "沈殿物"], correctIndex: 1, explanation: "左辺が「反応物」、右辺が新しくできる「生成物」です。" },
+        { id: "3_7", unit_id: "unit3", question: "化学反応式の係数は、何を表しているか。", options: ["質量の比", "体積の比", "物質量(mol)の比", "密度の比"], correctIndex: 2, explanation: "係数の比は、反応するmolの比（＝個数の比＝気体の体積の比）になります。" },
+        { id: "3_8", unit_id: "unit3", question: "炭素 12g (1mol) を燃やすと、何gの二酸化炭素ができるか。(C=12, O=16)", options: ["28g", "32g", "44g", "56g"], correctIndex: 2, explanation: "C + O2 → CO2。Cが1mol燃えるとCO2も1mol(44g)できます。" },
+        { id: "3_9", unit_id: "unit3", question: "標準状態で 11.2 L の酸素は何 mol か。", options: ["0.25 mol", "0.50 mol", "1.0 mol", "2.0 mol"], correctIndex: 1, explanation: "22.4 L で 1 mol なので、11.2 L はその半分（0.50 mol）です。" },
+        { id: "3_10", unit_id: "unit3", question: "反応の前後で、原子の種類と数は変わらない。この法則は？", options: ["質量保存の法則", "定比例の法則", "倍数比例の法則", "アボガドロの法則"], correctIndex: 0, explanation: "ラボアジエが発見した、化学の超基本ルールです。" },
+        // --- Unit 4 ---
+        { id: "4_1", unit_id: "unit4", question: "水溶液中で電離して、水素イオン H+ を出す物質は？", options: ["酸", "塩基", "塩", "触媒"], correctIndex: 0, explanation: "H+ を出すのが「酸」、OH- を出すのが「塩基」です。" },
+        { id: "4_2", unit_id: "unit4", question: "中性の水溶液のpHはいくつか。", options: ["0", "7", "14", "10"], correctIndex: 1, explanation: "pHの真ん中の「7」が中性です。小さいほど酸性です。" },
+        { id: "4_3", unit_id: "unit4", question: "酸性の水溶液に青色リトマス紙を入れると何色になるか。", options: ["赤色", "黄色", "無色のまま", "青色のまま"], correctIndex: 0, explanation: "「おかあさん（赤→青なら、酸）」です！酸性は青を赤に変えます。" },
+        { id: "4_4", unit_id: "unit4", question: "次のうち「強酸」はどれか。", options: ["酢酸", "炭酸", "塩酸", "硫化水素"], correctIndex: 2, explanation: "胃液に含まれる塩酸（HCl）、硫酸、硝酸が三大強酸です。" },
+        { id: "4_5", unit_id: "unit4", question: "次のうち「弱塩基」はどれか。", options: ["水酸化ナトリウム", "アンモニア", "水酸化カリウム", "水酸化カルシウム"], correctIndex: 1, explanation: "アンモニア（NH3）は弱いアルカリ性です。" },
+        { id: "4_6", unit_id: "unit4", question: "フェノールフタレイン溶液が赤色（ピンク）になるのは何性か。", options: ["酸性", "中性", "塩基性", "どちらでもない"], correctIndex: 2, explanation: "塩基性（アルカリ性）に反応して鮮やかな赤になります。" },
+        { id: "4_7", unit_id: "unit4", question: "酸と塩基が反応して、互いの性質を打ち消し合う反応は？", options: ["酸化", "還元", "中和", "電離"], correctIndex: 2, explanation: "酸の H+ と塩基の OH- がくっついて水になる反応です。" },
+        { id: "4_8", unit_id: "unit4", question: "中和滴定で、滴下した液体の「体積」を正確に測る細長いガラス器具は？", options: ["ビーカー", "メスフラスコ", "ビュレット", "ホールピペット"], correctIndex: 2, explanation: "ポタポタと液を落としながら、減った量を測るのが「ビュレット」です。" },
+        { id: "4_9", unit_id: "unit4", question: "中和滴定で、一定の体積の液体を正確に「量り取る」ための器具は？", options: ["ビーカー", "メスフラスコ", "ビュレット", "ホールピペット"], correctIndex: 3, explanation: "スポイトのお化けみたいな形で、決まった量だけを吸い上げる器具です。" },
+        { id: "4_10", unit_id: "unit4", question: "pHが 2 の水溶液は、pHが 3 の水溶液の何倍の H+ を含んでいるか。", options: ["2倍", "3倍", "10倍", "100倍"], correctIndex: 2, explanation: "pHが「1」小さくなると、酸の濃さは「10倍」になります！" },
+        // --- Unit 5 ---
+        { id: "5_1", unit_id: "unit5", question: "物質が酸素とくっつく反応を何というか。", options: ["還元", "酸化", "中和", "分解"], correctIndex: 1, explanation: "酸素と結びつくこと（または電子を失うこと）を酸化と呼びます。" },
+        { id: "5_2", unit_id: "unit5", question: "単体（H2 や Cu など）の「酸化数」はいくつか。", options: ["+1", "-1", "0", "+2"], correctIndex: 2, explanation: "何も結合していない単体の酸化数は、必ず「0」からスタートします。" },
+        { id: "5_3", unit_id: "unit5", question: "化合物中の酸素（O）の酸化数は、原則としていくつか。", options: ["+1", "0", "-1", "-2"], correctIndex: 3, explanation: "酸素（O）は基本的に「-2」、水素（H）は基本的に「+1」として計算します。" },
+        { id: "5_4", unit_id: "unit5", question: "相手を酸化させる力を持っている物質を何というか。", options: ["酸化剤", "還元剤", "乾燥剤", "漂白剤"], correctIndex: 0, explanation: "「相手を酸化させる」から酸化剤です。自分は還元（電子をもらう）されます。" },
+        { id: "5_5", unit_id: "unit5", question: "金属が水溶液中で、陽イオンになろうとする性質を何というか。", options: ["イオン化傾向", "電気陰性度", "電子親和力", "結合エネルギー"], correctIndex: 0, explanation: "「貸そうかな…」の呪文で覚えるやつです。大きいほど錆びやすいです。" },
+        { id: "5_6", unit_id: "unit5", question: "金属のイオン化傾向が最も大きい（一番左にある）金属はどれか。", options: ["金（Au）", "鉄（Fe）", "カリウム（K）", "銅（Cu）"], correctIndex: 2, explanation: "「貸そう（K）かな…」の最初に出てくるカリウム（K）が最強です！" },
+        { id: "5_7", unit_id: "unit5", question: "金属のイオン化傾向が非常に小さく、サビにくい金属はどれか。", options: ["マグネシウム", "鉄", "アルミニウム", "金"], correctIndex: 3, explanation: "金（Au）や白金（Pt）は一番右にあり、とても安定していてサビません。" },
+        { id: "5_8", unit_id: "unit5", question: "化学エネルギーを電気エネルギーに変える装置は？", options: ["電熱器", "電池", "電気分解装置", "コンデンサ"], correctIndex: 1, explanation: "酸化還元反応を利用して電気を取り出すのが電池です。" },
+        { id: "5_9", unit_id: "unit5", question: "電池において、電子が流れ出していく方の極を何というか。", options: ["正極", "負極", "陽極", "陰極"], correctIndex: 1, explanation: "マイナスの電子が飛び出すので「負極」です。イオン化傾向が大きい金属が負極になります。" },
+        { id: "5_10", unit_id: "unit5", question: "亜鉛板と銅板を用いた、高校化学の代表的な電池は？", options: ["ボルタ電池", "ダニエル電池", "鉛蓄電池", "燃料電池"], correctIndex: 1, explanation: "ダニエル電池です。イオン化傾向の大きい亜鉛（Zn）が溶けて負極になります。" }
+// --- Unit 1: 物質の構成（追加分） ---
+        { id: "1_13", unit_id: "unit1", question: "水と油のように混ざり合わない液体を、静かに置いて分離させる操作は？", options: ["ろ過", "分液", "蒸留", "抽出"], correctIndex: 1, explanation: "分液ろうと、という器具を使って、重さ（密度）の違う液体を上下に分けます。" },
+        { id: "1_14", unit_id: "unit1", question: "インクの色素などを、ろ紙への「吸着のしやすさ」の違いで分ける操作は？", options: ["昇華", "再結晶", "クロマトグラフィー", "蒸留"], correctIndex: 2, explanation: "サインペンの色を分ける実験でおなじみの「クロマトグラフィー」です。" },
+        { id: "1_15", unit_id: "unit1", question: "水が氷になるように、液体が固体になる状態変化は？", options: ["融解", "凝固", "蒸発", "凝縮"], correctIndex: 1, explanation: "固まるので「凝固（ぎょうこ）」です。逆に固体が液体になるのは「融解」です。" },
+        { id: "1_16", unit_id: "unit1", question: "物質が状態変化（氷→水→水蒸気など）しても、変わらないものはどれか。", options: ["体積", "質量", "密度", "分子の間の距離"], correctIndex: 1, explanation: "状態が変わっても分子の「数」は変わらないため、質量（重さ）はそのままです。" },
+        { id: "1_17", unit_id: "unit1", question: "電子が入る「電子殻」のうち、原子核に一番近い（内側の）殻を何というか。", options: ["K殻", "L殻", "M殻", "N殻"], correctIndex: 0, explanation: "内側から順にK、L、M、N…とアルファベット順に続きます。" },
+        { id: "1_18", unit_id: "unit1", question: "L殻（内側から2番目の電子殻）には、最大で何個の電子が入るか。", options: ["2個", "8個", "18個", "32個"], correctIndex: 1, explanation: "2×(nの2乗)の公式です。K殻は2個、L殻は8個、M殻は18個が限界です。" },
+        { id: "1_19", unit_id: "unit1", question: "原子が電子を失ったり受け取ったりして、希ガスと同じ安定した電子配置になるルールの基本を何というか。", options: ["質量保存の法則", "オクテット則", "アボガドロの法則", "ヘスの法則"], correctIndex: 1, explanation: "一番外側の電子を「8個」にして安定しようとする性質（オクテット則）です。" },
+        { id: "1_20", unit_id: "unit1", question: "カルシウム（Ca）の炎色反応は何色か。", options: ["黄色", "赤色", "橙色", "黄緑色"], correctIndex: 2, explanation: "「貸そう（K・紫）かな（Ca・橙）…」です。オレンジ色に光ります。" },
+        { id: "1_21", unit_id: "unit1", question: "銅（Cu）の炎色反応は何色か。", options: ["青緑色", "赤色", "黄色", "紫色"], correctIndex: 0, explanation: "「…馬力（Ba・緑）でいこう（Cu・青緑）」です。花火の青〜緑色によく使われます。" },
+
+        // --- Unit 2: 化学結合（追加分） ---
+        { id: "2_11", unit_id: "unit2", question: "一方の原子から電子対が一方的に提供されてできる、共有結合の特別な形は？", options: ["配位結合", "水素結合", "金属結合", "ファンデルワールス力"], correctIndex: 0, explanation: "アンモニウムイオン（NH4+）などができる時の「配位（はいい）結合」です。" },
+        { id: "2_12", unit_id: "unit2", question: "電気陰性度の差が大きく、分子の中でプラスとマイナスの偏りがある状態を何というか。", options: ["極性", "電離", "昇華", "同位体"], correctIndex: 0, explanation: "磁石のN極S極のように、分子内に偏りがあることを「極性（きょくせい）」と呼びます。" },
+        { id: "2_13", unit_id: "unit2", question: "すべての分子の間に働く、非常に弱い引力を何というか。", options: ["クーロン力", "ファンデルワールス力", "水素結合", "金属結合"], correctIndex: 1, explanation: "分子の体重（分子量）が重いほど、この引力も強くなる傾向があります。" },
+        { id: "2_14", unit_id: "unit2", question: "水（H2O）の沸点が、他の似た分子に比べて異常に高い理由となる特別な結合は？", options: ["配位結合", "水素結合", "イオン結合", "金属結合"], correctIndex: 1, explanation: "HとO、HとF、HとNの間などで働く、分子同士の強い絆が「水素結合」です。" },
+        { id: "2_15", unit_id: "unit2", question: "塩化ナトリウム（NaCl）のようなイオン結晶の特徴として正しいものは？", options: ["硬くて割れにくい", "電気をよく通す", "たたくと広がる", "固体の時は電気を通さないが、水に溶かすと通す"], correctIndex: 3, explanation: "固体の時はイオンが動けませんが、水に溶けたりドロドロに溶けたりすると動けるようになり電気を通します。" },
+        { id: "2_16", unit_id: "unit2", question: "金属をたたいた時に、割れずに薄く広がる性質を何というか。", options: ["展性", "延性", "導電性", "熱伝導性"], correctIndex: 0, explanation: "アルミホイルのように薄く広がるのが「展性」、針金のように細く延びるのが「延性」です。" },
+        { id: "2_17", unit_id: "unit2", question: "ドライアイスやヨウ素など、分子同士が弱い引力で集まってできた結晶は？", options: ["イオン結晶", "共有結合の結晶", "金属結晶", "分子結晶"], correctIndex: 3, explanation: "結合が弱いので、融点（溶ける温度）が低く、柔らかいのが特徴です。" },
+        { id: "2_18", unit_id: "unit2", question: "塩化水素（HCl）の分子の形はどれか。", options: ["直線形", "折れ線形", "正四面体形", "三角錐形"], correctIndex: 0, explanation: "HとClの２つの原子しかないので、どうくっついても「直線形」にしかなりません！" },
+
+        // --- Unit 3: 物質の量と反応式（追加分） ---
+        { id: "3_11", unit_id: "unit3", question: "溶液全体の質量に対する、溶けている物質の質量の割合を何というか。", options: ["モル濃度", "質量パーセント濃度", "密度", "体積パーセント濃度"], correctIndex: 1, explanation: "「食塩水100gに食塩が10g溶けていれば10%」という、一番身近な濃度です。" },
+        { id: "3_12", unit_id: "unit3", question: "0.5 mol の水（H2O、分子量18）は何 g か。", options: ["9 g", "18 g", "36 g", "0.5 g"], correctIndex: 0, explanation: "1 mol で 18 g なので、0.5 mol（半分）なら 9 g になります。" },
+        { id: "3_13", unit_id: "unit3", question: "標準状態で 44.8 L の気体は、何 mol か。", options: ["1.0 mol", "1.5 mol", "2.0 mol", "4.0 mol"], correctIndex: 2, explanation: "22.4 L で 1 mol なので、44.8 L はその2倍（2.0 mol）です。" },
+        { id: "3_14", unit_id: "unit3", question: "物質を構成する原子の種類と数の割合を最も簡単な整数比で表した化学式は？", options: ["分子式", "組成式", "構造式", "電子式"], correctIndex: 1, explanation: "塩化ナトリウム（NaCl）のように、無限に続く結晶をシンプルな比で表したものです。" },
+        { id: "3_15", unit_id: "unit3", question: "化学反応式の右辺と左辺で、数を合わせるためにつける数字を何というか。", options: ["酸化数", "原子番号", "質量数", "係数"], correctIndex: 3, explanation: "「2H2 + O2 → 2H2O」の「2」のような、前にくっつく数字のことです。" },
+        { id: "3_16", unit_id: "unit3", question: "モル濃度 2.0 mol/L の水溶液 0.5 L に溶けている溶質は何 mol か。", options: ["0.5 mol", "1.0 mol", "2.0 mol", "4.0 mol"], correctIndex: 1, explanation: "「1 L あたり 2.0 mol」の濃さで、量が「0.5 L（半分）」なので、溶けているのは 1.0 mol です。" },
+        { id: "3_17", unit_id: "unit3", question: "質量保存の法則を発見した化学者は誰か。", options: ["アボガドロ", "ラボアジエ", "ドルトン", "メンデレーエフ"], correctIndex: 1, explanation: "「反応の前後で重さは変わらない」を発見した、近代化学の父・ラボアジエです。" },
+        { id: "3_18", unit_id: "unit3", question: "質量数12の炭素原子の質量を基準（12）として定めた各原子の相対的な質量を何という？", options: ["分子量", "原子量", "式量", "質量数"], correctIndex: 1, explanation: "周期表に書いてある、原子の重さの基準値「原子量」です。" },
+
+        // --- Unit 4: 酸と塩基（追加分） ---
+        { id: "4_11", unit_id: "unit4", question: "水に溶けたとき、一部しか電離しない酸を何というか。", options: ["強酸", "弱酸", "強塩基", "弱塩基"], correctIndex: 1, explanation: "酢酸（お酢）のように、少ししか H+ を出さないものを弱酸といいます。" },
+        { id: "4_12", unit_id: "unit4", question: "1つの分子から H+ を2個出すことができる酸（硫酸 H2SO4 など）を何というか。", options: ["1価の酸", "2価の酸", "3価の酸", "強酸"], correctIndex: 1, explanation: "出せる H+ の数を「価数」と言います。H2SO4 は2個持っているので「2価の酸」です。" },
+        { id: "4_13", unit_id: "unit4", question: "アンモニア（NH3）は何価の塩基か。", options: ["1価", "2価", "3価", "0価"], correctIndex: 0, explanation: "OH は持っていませんが、水と反応して 1つの OH- を出すので「1価の塩基」として扱います。" },
+        { id: "4_14", unit_id: "unit4", question: "酸と塩基の中和反応で、水とともに生じる物質を何というか。", options: ["沈殿", "気体", "塩（えん）", "酸化物"], correctIndex: 2, explanation: "中和反応の基本は「酸 ＋ 塩基 → 水 ＋ 塩」です。食塩（塩化ナトリウム）もその一つです。" },
+        { id: "4_15", unit_id: "unit4", question: "強酸と強塩基の中和でできた塩（NaClなど）の水溶液は何性になるか。", options: ["酸性", "中性", "塩基性", "わからない"], correctIndex: 1, explanation: "強い者同士の綱引きなので、引き分けになって「中性」になります。" },
+        { id: "4_16", unit_id: "unit4", question: "強酸と弱塩基の中和でできた塩（NH4Clなど）の水溶液は何性になるか。", options: ["酸性", "中性", "塩基性", "わからない"], correctIndex: 0, explanation: "強い酸と弱い塩基の綱引きなので、強い方の性質が勝って「酸性」になります。" },
+        { id: "4_17", unit_id: "unit4", question: "酸の H+ がまだ残っている塩（NaHCO3など）を何塩というか。", options: ["正塩", "酸性塩", "塩基性塩", "中性塩"], correctIndex: 1, explanation: "形として H が残っているものを酸性塩と呼びます。（水に溶かして酸性になるかは別問題です！）" },
+        { id: "4_18", unit_id: "unit4", question: "pHが 5 の水溶液は、酸性・中性・塩基性のどれか。", options: ["酸性", "中性", "塩基性", "アルカリ性"], correctIndex: 0, explanation: "pHは7が中性。7より小さいので「酸性」です。" },
+        { id: "4_19", unit_id: "unit4", question: "メチルオレンジが酸性で示す色はどれか。", options: ["赤色", "黄色", "青色", "無色"], correctIndex: 0, explanation: "メチルオレンジは酸性で「赤」、中性〜塩基性で「黄（オレンジ）」になります。" },
+
+        // --- Unit 5: 酸化還元（追加分） ---
+        { id: "5_11", unit_id: "unit5", question: "二酸化硫黄（SO2）中の硫黄（S）の酸化数はいくつか。", options: ["+2", "+4", "-2", "-4"], correctIndex: 1, explanation: "Oは原則「-2」が2つで計-4。全体で0にするため、Sは「+4」になります。" },
+        { id: "5_12", unit_id: "unit5", question: "アンモニア（NH3）中の窒素（N）の酸化数はいくつか。", options: ["+3", "-3", "+1", "-1"], correctIndex: 1, explanation: "Hは原則「+1」が3つで計+3。全体で0にするため、Nは「-3」になります。" },
+        { id: "5_13", unit_id: "unit5", question: "「電子を失う」反応は、酸化か還元か。", options: ["酸化", "還元", "中和", "電離"], correctIndex: 0, explanation: "酸素をもらう＝電子を奪われる＝「酸化」です。" },
+        { id: "5_14", unit_id: "unit5", question: "自身の酸化数が増加した物質は、酸化されたか還元されたか。", options: ["酸化された", "還元された", "変わらない", "わからない"], correctIndex: 0, explanation: "酸化数が増える（マイナスが減ってプラスに近づく）＝電子を失う＝「酸化された」というサインです。" },
+        { id: "5_15", unit_id: "unit5", question: "酸化還元反応において、相手を「還元」させる物質を何というか。", options: ["酸化剤", "還元剤", "触媒", "溶媒"], correctIndex: 1, explanation: "「相手を還元させる」ので還元剤です。自分自身は酸化されます。" },
+        { id: "5_16", unit_id: "unit5", question: "自動車のバッテリーとして広く使われている電池はどれか。", options: ["マンガン乾電池", "アルカリ乾電池", "鉛蓄電池", "燃料電池"], correctIndex: 2, explanation: "鉛（Pb）と酸化鉛（PbO2）、希硫酸を使った「鉛蓄電池」です。充電できるのが特徴です。" },
+        { id: "5_17", unit_id: "unit5", question: "水素と酸素が反応して水になるエネルギーを利用し、排気ガスを出さない究極のエコ電池は？", options: ["太陽電池", "燃料電池", "リチウムイオン電池", "鉛蓄電池"], correctIndex: 1, explanation: "「燃料電池」です。水素ステーションで燃料を補給して走る燃料電池車（FCV）に使われます。" },
+        { id: "5_18", unit_id: "unit5", question: "トタン（鉄に亜鉛をメッキしたもの）は、なぜ鉄がサビにくいのか。", options: ["亜鉛の方がイオン化傾向が大きいから", "亜鉛の方がイオン化傾向が小さいから", "亜鉛が電気を通さないから", "亜鉛が酸性に強いから"], correctIndex: 0, explanation: "鉄よりサビやすい（イオン化傾向が大きい）亜鉛が、鉄の身代わりになって先に溶けてくれるからです。" },
+        { id: "5_19", unit_id: "unit5", question: "ブリキ（鉄にスズをメッキしたもの）は、何を防ぐために使われるか。", options: ["酸化", "還元", "中和", "電離"], correctIndex: 0, explanation: "スズで表面を覆うことで、鉄が空気中の酸素と触れて「酸化（サビる）」のを防いでいます。缶詰などに使われます。" }    ];
+
+    let state = {
+        tickets: parseInt(localStorage.getItem('tickets')) || 0,
+        progress: JSON.parse(localStorage.getItem('progress')) || {},
+    };
+    
+    let currentMode = ""; 
+    let currentUnit = "";
+    let quizQueue = [];
+    let currentQuestionIndex = 0;
+    let currentScore = 0;
+    let isAnswered = false;
+
+    function init() {
+        document.getElementById('ticket-display').innerText = state.tickets;
+        renderUnitList();
+    }
+
+    function renderUnitList() {
+        const area = document.getElementById('unit-list-area');
+        area.innerHTML = "";
+
+        units.forEach(unit => {
+            const unitQs = questions.filter(q => q.unit_id === unit.id);
+            const totalQs = unitQs.length;
+            const masteredQs = unitQs.filter(q => (state.progress[q.id] || 0) >= 2).length;
+
+            const div = document.createElement('div');
+            div.className = "unit-item";
+            div.innerHTML = `
+                <div class="unit-header">
+                    <span>${unit.name}</span>
+                    <span class="progress-text">習熟度: ${masteredQs} / ${totalQs} 問</span>
+                </div>
+                <div class="unit-actions">
+                    <button class="btn-secondary" onclick="startStudy('${unit.id}')">学習する</button>
+                    <button class="btn-test" onclick="startTest('${unit.id}')">確認テスト(10問)</button>
+                </div>
+            `;
+            area.appendChild(div);
+        });
+    }
+
+    function showScreen(screenId) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(screenId).classList.add('active');
+    }
+
+    function goHome() {
+        init();
+        showScreen('home-screen');
+    }
+
+    // 学習モード開始（未マスターからシャッフルして抽出）
+    function startStudy(unitId) {
+        currentMode = "study";
+        currentUnit = unitId;
+        
+        let unmastered = questions.filter(q => q.unit_id === unitId && (state.progress[q.id] || 0) < 2);
+        if(unmastered.length === 0) {
+            alert("この単元の問題はすべてマスターしました！確認テストに挑戦してください！");
+            return;
+        }
+        
+        quizQueue = unmastered.sort(() => Math.random() - 0.5); // シャッフル
+        currentQuestionIndex = 0;
+        
+        showScreen('quiz-screen');
+        document.getElementById('quiz-mode-label').innerText = "📚 学習モード";
+        nextQuestion();
+    }
+
+    // テストモード開始（全問からシャッフルして10問抽出）
+    function startTest(unitId) {
+        currentMode = "test";
+        currentUnit = unitId;
+        currentScore = 0;
+        
+        // シャッフルして先頭の10問を取得
+        let allQs = questions.filter(q => q.unit_id === unitId).sort(() => Math.random() - 0.5);
+        quizQueue = allQs.slice(0, 10);
+        currentQuestionIndex = 0;
+        
+        showScreen('quiz-screen');
+        document.getElementById('quiz-mode-label').innerText = "📝 確認テスト (全10問)";
+        nextQuestion();
+    }
+
+    function nextQuestion() {
+        if (currentMode === "study") {
+            // 学習モード：キューが空になったら未マスターを再取得してシャッフル
+            if (currentQuestionIndex >= quizQueue.length) {
+                let unmastered = questions.filter(q => q.unit_id === currentUnit && (state.progress[q.id] || 0) < 2);
+                if (unmastered.length === 0) {
+                    alert("おめでとうございます！すべての問題をマスターしました！");
+                    goHome();
+                    return;
+                }
+                quizQueue = unmastered.sort(() => Math.random() - 0.5);
+                currentQuestionIndex = 0;
+            }
+            document.getElementById('quiz-progress-label').innerText = `連続正解を目指そう！`;
+            displayQuestion(quizQueue[currentQuestionIndex]);
+            currentQuestionIndex++;
+            
+        } else if (currentMode === "test") {
+            // テストモード：10問終わったら結果画面へ
+            if (currentQuestionIndex >= quizQueue.length) {
+                showTestResult();
+                return;
+            }
+            document.getElementById('quiz-progress-label').innerText = `${currentQuestionIndex + 1} / 10 問`;
+            displayQuestion(quizQueue[currentQuestionIndex]);
+            currentQuestionIndex++;
+        }
+    }
+
+    function displayQuestion(qObj) {
+        isAnswered = false;
+        document.getElementById('explanation-area').style.display = 'none';
+        const optionsArea = document.getElementById('options-area');
+        optionsArea.innerHTML = '';
+        
+        document.getElementById('question-text').innerHTML = qObj.question;
+        
+        qObj.options.forEach((opt, index) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-option';
+            btn.innerHTML = opt;
+            btn.onclick = () => checkAnswer(qObj, index, btn);
+            optionsArea.appendChild(btn);
+        });
+    }
+
+    function checkAnswer(qObj, selectedIndex, btnElement) {
+        if(isAnswered) return;
+        isAnswered = true;
+        
+        const isCorrect = (selectedIndex === qObj.correctIndex);
+        const optionsArea = document.getElementById('options-area');
+        const judgeEl = document.getElementById('judge-result');
+        
+        Array.from(optionsArea.children).forEach((btn, idx) => {
+            btn.disabled = true;
+            if (idx === qObj.correctIndex) btn.classList.add('correct');
+        });
+        
+        if (isCorrect) {
+            btnElement.classList.add('correct');
+            judgeEl.innerText = "⭕️ 正解！";
+            judgeEl.style.color = "var(--primary)";
+            
+            if (currentMode === "study") {
+                state.progress[qObj.id] = (state.progress[qObj.id] || 0) + 1;
+                saveData();
+            } else if (currentMode === "test") {
+                currentScore++;
+            }
+        } else {
+            btnElement.classList.add('wrong');
+            judgeEl.innerText = "❌ ざんねん...";
+            judgeEl.style.color = "var(--danger)";
+            
+            if (currentMode === "study") {
+                state.progress[qObj.id] = 0;
+                saveData();
+            }
+        }
+        
+        document.getElementById('explanation-text').innerHTML = qObj.explanation;
+        document.getElementById('explanation-area').style.display = 'block';
+    }
+
+    function showTestResult() {
+        showScreen('result-screen');
+        const total = quizQueue.length;
+        document.getElementById('result-score').innerText = `${currentScore} / ${total} 点`;
+        
+        const msgEl = document.getElementById('result-message');
+        if (currentScore === total) {
+            msgEl.innerHTML = "<strong style='color:var(--primary); font-size:18px;'>100点満点！素晴らしい！<br>ご褒美チケットを1枚獲得しました！</strong>";
+            state.tickets++;
+            saveData();
+            confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
+        } else {
+            msgEl.innerHTML = "惜しい！ご褒美チケット獲得のためには、<strong>10問全問正解</strong>が必要です。復習してもう一度チャレンジしよう！";
+        }
+    }
+
+    function useTicket() {
+        if (state.tickets <= 0) {
+            alert("チケットがありません！まずは確認テストで満点を取ってチケットをゲットしてね！");
+            return;
+        }
+        
+        if (confirm("彼氏にこの画面を見せてから「OK」を押してね！")) {
+            state.tickets--;
+            saveData();
+            document.getElementById('ticket-display').innerText = state.tickets;
+            
+            var duration = 3000;
+            var end = Date.now() + duration;
+            (function frame() {
+                confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ff0000', '#00ff00', '#0000ff'] });
+                confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ff0000', '#00ff00', '#0000ff'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+            
+            setTimeout(() => {
+                alert("ご褒美タイム！彼氏に甘えよう！");
+            }, 500);
+        }
+    }
+
+    function saveData() {
+        localStorage.setItem('tickets', state.tickets);
+        localStorage.setItem('progress', JSON.stringify(state.progress));
+    }
+
+    init();
+
+</script>
+</body>
+</html>
